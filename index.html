@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>AI 체육 선생님</title>
+  <style>
+    :root { --bg: #111; --panel: #1e1e1e; --primary: #2ed573; --accent: #ffa502; --text: #eee; --danger: #ff4757; }
+    body { margin: 0; font-family: 'Pretendard', sans-serif; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+    nav { width: 260px; background: #000; padding: 30px 15px; display: flex; flex-direction: column; gap: 12px; border-right: 1px solid #333; }
+    nav h2 { font-size: 22px; color: var(--primary); margin: 0 0 30px 10px; }
+    .nav-btn { padding: 16px 20px; border: none; border-radius: 12px; background: transparent; color: #444; text-align: left; cursor: pointer; font-weight: 600; font-size: 16px; transition: 0.3s; }
+    .nav-btn.active { background: var(--primary); color: #000; }
+    .nav-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+    
+    /* 화면 전체를 더 넓게 사용하도록 수정 */
+    main { flex: 1; padding: 30px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; align-items: center; }
+    .page { display: none; width: 100%; max-width: 1500px; flex-direction: column; gap: 20px; }
+    .page.active { display: flex; }
+    
+    .status-card { display: flex; gap: 30px; background: var(--panel); padding: 15px 30px; border-radius: 15px; border: 1px solid #333; }
+    .dot { width: 14px; height: 14px; border-radius: 50%; background: #444; transition: 0.3s; }
+    .dot.on { background: var(--primary); box-shadow: 0 0 12px var(--primary); }
+    
+    /* 카메라 비율 및 대시보드 크기 최적화 */
+    .exercise-layout { display: flex; gap: 25px; width: 100%; align-items: stretch; }
+    .video-shell { flex: 2.5; aspect-ratio: 16/9; background: #000; border-radius: 20px; border: 4px solid #333; overflow: hidden; position: relative; }
+    #webcam { display: none; }
+    canvas { width: 100%; height: 100%; }
+    
+    /* 2인용 대시보드 글씨 크기 확대 */
+    .stats-dashboard { flex: 1.2; background: var(--panel); border-radius: 20px; padding: 25px; display: flex; flex-direction: column; border: 1px solid #333; gap: 15px; }
+    .timer-box { text-align: center; border-bottom: 1px solid #333; padding-bottom: 15px; }
+    .timer-box .stat-label { font-size: 18px; }
+    .timer-box .stat-value { font-size: 60px; color: #fff; }
+    
+    .player-stats-container { display: flex; gap: 20px; flex: 1; }
+    .player-stat { flex: 1; background: #222; border-radius: 15px; padding: 20px 15px; text-align: center; display: flex; flex-direction: column; justify-content: flex-start; }
+    .player-stat h4 { margin: 0 0 15px 0; font-size: 22px; }
+    .p1-color { color: var(--primary); }
+    .p2-color { color: var(--accent); }
+    
+    .stat-label { font-size: 16px; color: #888; margin: 0; }
+    .stat-value { font-size: 80px; font-weight: 800; margin: 10px 0; line-height: 1; }
+    .progress-track { width: 100%; height: 20px; background: #333; border-radius: 10px; overflow: hidden; border: 1px solid #444; position: relative; margin-top: 15px; }
+    .progress-fill { height: 100%; width: 0%; transition: width 0.1s; }
+    .progress-fill.p1 { background: var(--primary); }
+    .progress-fill.p2 { background: var(--accent); }
+    
+    /* 조언(어시스트) 피드백 텍스트 스타일 */
+    .feedback-text { font-size: 16px; font-weight: bold; margin-top: 15px; min-height: 40px; word-break: keep-all; }
+
+    .controls { display: flex; gap: 10px; justify-content: center; margin-bottom: 10px; align-items: center; }
+    input, select { padding: 12px; border-radius: 8px; border: 1px solid #444; background: #111; color: #fff; width: 100%; box-sizing: border-box; margin-bottom: 10px; font-size: 16px; }
+    .controls input, .controls select { width: auto; margin-bottom: 0; }
+    .btn { padding: 12px 24px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 16px; transition: 0.2s; white-space: nowrap; }
+    .btn-main { background: var(--primary); color: #000; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-small { padding: 8px 12px; font-size: 14px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    table { width: 100%; border-collapse: collapse; text-align: center; background: #222; border-radius: 10px; overflow: hidden; font-size: 16px; }
+    th, td { padding: 15px; border-bottom: 1px solid #333; }
+    th { background: #333; color: var(--primary); }
+    #test-page .video-shell {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <h2>AI 체육 선생님</h2>
+    <button onclick="changePage('test-page')" class="nav-btn active">카메라 테스트</button>
+    <button onclick="changePage('practice-page')" class="nav-btn" id="nav-practice" disabled>동작 테스트</button>
+    <button onclick="changePage('exam-page')" class="nav-btn" id="nav-exam" disabled>시험 보기</button>
+    <button onclick="changePage('rank-page')" class="nav-btn" id="nav-rank" disabled>랭킹전</button>
+    <button onclick="changePage('leaderboard-page')" class="nav-btn">리더보드</button>
+  </nav>
+
+  <main>
+    <div class="status-card">
+      <div style="display:flex; align-items:center; gap:8px;"><div id="dot-cam" class="dot"></div> 카메라 연결</div>
+      <div style="display:flex; align-items:center; gap:8px;"><div id="dot-pose" class="dot"></div> 인물 인식</div>
+    </div>
+
+    <section id="test-page" class="page active">
+      <div class="controls">
+        <select id="cam-select"></select>
+        <button class="btn btn-main" onclick="openWebcam()">연결</button>
+      </div>
+      <div class="video-shell"><canvas id="canvas-test"></canvas></div>
+    </section>
+
+    <section id="practice-page" class="page">
+      <div class="controls">
+        종목: <select id="sel-practice" onchange="resetData('practice')"><option value="squat">스쿼트</option></select>
+        <button class="btn btn-danger" onclick="resetData('practice')">초기화</button>
+      </div>
+      <div class="exercise-layout">
+        <div class="video-shell"><canvas id="canvas-practice"></canvas></div>
+        <div class="stats-dashboard">
+          <div class="player-stats-container">
+            <div class="player-stat">
+              <h4 class="p1-color">1P (왼쪽)</h4>
+              <p class="stat-value p1-color" id="practice-count-p1">0</p>
+              <div class="progress-track"><div class="progress-fill p1" id="practice-fill-p1"></div></div>
+              <p class="feedback-text p1-color" id="practice-feedback-p1"></p>
+            </div>
+            <div class="player-stat">
+              <h4 class="p2-color">2P (오른쪽)</h4>
+              <p class="stat-value p2-color" id="practice-count-p2">0</p>
+              <div class="progress-track"><div class="progress-fill p2" id="practice-fill-p2"></div></div>
+              <p class="feedback-text p2-color" id="practice-feedback-p2"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="exam-page" class="page">
+      <div class="controls">
+        종목: <select id="sel-exam" onchange="resetData('exam')"><option value="squat">스쿼트</option></select>
+        시간(초): <input type="number" id="exam-time" value="60" style="width:70px;">
+        <button class="btn btn-main" id="exam-start-btn" onclick="startExam()">시작</button>
+        <button class="btn btn-danger" id="exam-stop-btn" onclick="stopExam()" style="display:none;">강제종료</button>
+      </div>
+      <div class="exercise-layout">
+        <div class="video-shell"><canvas id="canvas-exam"></canvas></div>
+        <div class="stats-dashboard">
+          <div class="timer-box">
+            <p class="stat-label">남은 시간</p>
+            <p class="stat-value" id="exam-timer-val">0</p>
+          </div>
+          <div class="player-stats-container">
+            <div class="player-stat">
+              <h4 class="p1-color">1P (왼쪽)</h4>
+              <p class="stat-value p1-color" id="exam-count-p1">0</p>
+              <div class="progress-track"><div class="progress-fill p1" id="exam-fill-p1"></div></div>
+              <p class="feedback-text p1-color" id="exam-feedback-p1"></p>
+            </div>
+            <div class="player-stat">
+              <h4 class="p2-color">2P (오른쪽)</h4>
+              <p class="stat-value p2-color" id="exam-count-p2">0</p>
+              <div class="progress-track"><div class="progress-fill p2" id="exam-fill-p2"></div></div>
+              <p class="feedback-text p2-color" id="exam-feedback-p2"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="width:100%; margin-top:20px;">
+        <h3>📋 시험 기록 관리</h3>
+        <table id="exam-table">
+          <thead><tr><th>번호</th><th>이름</th><th>횟수</th><th>관리</th></tr></thead>
+          <tbody id="exam-tbody"></tbody>
+        </table>
+        <div class="controls" style="margin-top:15px;">
+            <input type="text" id="exam-file-title" placeholder="엑셀 제목">
+            <button class="btn btn-main" onclick="downloadExamExcel()">엑셀 다운로드</button>
+            <button class="btn btn-danger" onclick="resetExamHistory()">기록 전체 초기화</button> 
+        </div>
+      </div>
+    </section>
+
+    <section id="rank-page" class="page">
+      <div class="controls">
+        종목: <select id="sel-rank" onchange="resetData('rank')"><option value="squat">스쿼트</option></select>
+        <button class="btn btn-main" id="rank-start-btn" onclick="startRank()">랭킹전 시작 (60초)</button>
+        <button class="btn btn-danger" id="rank-stop-btn" onclick="stopRank()" style="display:none;">강제종료</button>
+      </div>
+      <div class="exercise-layout">
+        <div class="video-shell"><canvas id="canvas-rank"></canvas></div>
+        <div class="stats-dashboard">
+          <div class="timer-box">
+            <p class="stat-label">남은 시간</p>
+            <p class="stat-value" id="rank-timer-val">60</p>
+          </div>
+          <div class="player-stats-container">
+            <div class="player-stat">
+              <h4 class="p1-color">1P (왼쪽)</h4>
+              <p class="stat-value p1-color" id="rank-count-p1">0</p>
+              <div class="progress-track"><div class="progress-fill p1" id="rank-fill-p1"></div></div>
+              <p class="feedback-text p1-color" id="rank-feedback-p1"></p>
+            </div>
+            <div class="player-stat">
+              <h4 class="p2-color">2P (오른쪽)</h4>
+              <p class="stat-value p2-color" id="rank-count-p2">0</p>
+              <div class="progress-track"><div class="progress-fill p2" id="rank-fill-p2"></div></div>
+              <p class="feedback-text p2-color" id="rank-feedback-p2"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div id="rank-form" style="display:none; background:#222; padding:25px; border-radius:15px; margin-top: 20px; width: 100%; flex-direction: column; align-items: center; box-sizing: border-box;">
+        <h3 style="margin-top:0;">🏆 측정 완료! 기록을 등록하세요</h3>
+        <p style="color: #bbb; font-size: 15px; margin-bottom: 25px;">* 횟수가 0개인 학생은 등록할 수 없습니다. 개별적으로 등록 버튼을 눌러주세요.</p>
+        <div style="display:flex; gap: 30px; width: 100%;">
+            <div style="flex:1; border-right: 1px solid #444; padding-right:30px; display:flex; flex-direction:column;">
+                <h4 class="p1-color" style="font-size:20px; text-align:center;">1P (초록색) 정보</h4>
+                <input type="text" id="r-school-p1" placeholder="학교명 (필수)">
+                <input type="text" id="r-grade-p1" placeholder="학년 (필수)">
+                <input type="text" id="r-name-p1" placeholder="이름 (필수)">
+                <button class="btn btn-main" id="btn-save-p1" style="margin-top: 15px;" onclick="saveToFirebase('p1')">1P 기록 등록하기</button>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column;">
+                <h4 class="p2-color" style="font-size:20px; text-align:center;">2P (주황색) 정보</h4>
+                <input type="text" id="r-school-p2" placeholder="학교명 (필수)">
+                <input type="text" id="r-grade-p2" placeholder="학년 (필수)">
+                <input type="text" id="r-name-p2" placeholder="이름 (필수)">
+                <button class="btn btn-main" id="btn-save-p2" style="background: var(--accent); margin-top: 15px;" onclick="saveToFirebase('p2')">2P 기록 등록하기</button>
+            </div>
+        </div>
+        <button class="btn" style="margin-top: 25px; background: #444; color: #fff;" onclick="closeRankForm()">랭킹창 닫고 목록 보기</button>
+      </div>
+    </section>
+
+    <section id="leaderboard-page" class="page">
+      <div class="controls">
+        종목: <select id="leaderboard-filter" onchange="loadRanks()"><option value="squat">스쿼트</option></select>
+        <input type="text" id="search-q" placeholder="학교명 검색">
+        <button class="btn btn-main" onclick="loadRanks()">검색</button>
+      </div>
+      <table>
+        <thead><tr><th>순위</th><th>학교</th><th>학년</th><th>이름</th><th>횟수</th><th>기록일</th></tr></thead>
+        <tbody id="rank-rows"></tbody>
+      </table>
+    </section>
+
+    <video id="webcam" autoplay playsinline muted></video>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>
